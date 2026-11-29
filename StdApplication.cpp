@@ -5,6 +5,7 @@
 #include "StdExecuter.h"
 #include "StdRendezvous.h"
 #include "StdWindow.h"
+#include <algorithm>
 
 #ifdef __amigaos__
 
@@ -13,7 +14,6 @@
 #include "StdReaction.h"
 #include <proto/gadtools.h>
 #include <proto/keymap.h>
-#include <algorithm>
 #include <ctype.h>
 
 /* Array of key mappings for mapping Amiga keys onto standard keys.  Amiga OS differentiates between left alt and */
