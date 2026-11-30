@@ -5,7 +5,7 @@
 
 #if defined(__unix__) || defined(__amigaos__)
 
-#include <fcntl.h>
+#include <sys/ioctl.h>
 #include <sys/socket.h>
 
 #else /* ! defined(__unix__) || defined(__amigaos__) */
@@ -13,6 +13,18 @@
 #include <ws2tcpip.h>
 
 #endif /* ! defined(__unix__) || defined(__amigaos__) */
+
+#ifdef __amigaos__
+
+#include <proto/socket.h>
+
+#define ioctlsocket(s, f, v) IoctlSocket(s, f, v)
+
+#elif defined(__unix__)
+
+#define ioctlsocket(s, f, v) ioctl(s, f, v)
+
+#endif /* __unix__ */
 
 /**
  * Gets an object for directory manipulation.
@@ -203,6 +215,8 @@ int RRemoteFactory::openRemote()
 
 void RRemoteFactory::close()
 {
+	m_blocking = true;
+
 	m_socket.close();
 }
 
@@ -234,48 +248,65 @@ int RRemoteFactory::checkConnection()
 		/* So we'll check for errors and handle but not report them, and if the final call to set the socket back */
 		/* to blocking mode fails, all hell will break loose, but so be it */
 
-#ifdef WIN32
+		// TODO: CAW - This is working well, but should be moved into RSocket so that it can be used by code completion
+		//             routines as well. Also, do we really need ioctlsocket() here and what aboux Unix?
+		ULONG nonBlocking = 1;
 
-		u_long blocking = 1;
-
-		if (ioctlsocket(m_socket.m_socket, FIONBIO, &blocking) == 0)
+		if (m_blocking)
 		{
-			char buffer[1];
-			result = recv(m_socket.m_socket, buffer, 1, 0);
-
-			blocking = 0;
-
-			if (ioctlsocket(m_socket.m_socket, FIONBIO, &blocking) != 0)
-			{
-				result = -1;
-			}
+			DEBUGCHECK((ioctlsocket(m_socket.m_socket, FIONBIO, &nonBlocking) == 0),
+				"RRemoteFactory::checkConnection() => Unable to set socket to non blocking mode");
 		}
 
-#else /* ! WIN32 */
+		char buffer[1];
+		result = recv(m_socket.m_socket, buffer, 1, MSG_PEEK);
 
-		int flags = fcntl(m_socket.m_socket, F_GETFL, 0);
+		int readErrno = RSocket::getError();
 
-		if (flags != -1)
+		if (m_blocking)
 		{
-			if (fcntl(m_socket.m_socket, F_SETFL, flags | O_NONBLOCK) != -1)
-			{
-				char buffer[1];
-				result = recv(m_socket.m_socket, buffer, 1, 0);
+			nonBlocking = 0;
 
-				if (fcntl(m_socket.m_socket, F_SETFL, flags) == -1)
-				{
-					result = -1;
-				}
-			}
+			DEBUGCHECK((ioctlsocket(m_socket.m_socket, FIONBIO, &nonBlocking) == 0),
+				"RRemoteFactory::checkConnection() => Unable to set socket to blocking mode");
 		}
 
-#endif /* ! WIN32 */
-
+		/* If read() returned 0, the server has closed the connection or the connection has been lost somehow, so we */
+		/* have to reopen it */
 		if (result == 0)
 		{
 			close();
 
 			retVal = openRemote();
+		}
+
+		/* If read() returned -1, there is no data available but the socket is alive. But just to be absolutely */
+		/* sure, check that the error is that the socket would block and not some other error, which would indicate */
+		/* a network error */
+		else if (result == -1)
+		{
+			/* Check for both error values, even though they are almost always the same value, as is "tradition" */
+
+#ifdef WIN32
+
+			if (readErrno == WSAEWOULDBLOCK)
+
+#else /* ! WIN32 */
+
+			if (readErrno == EWOULDBLOCK || readErrno == EAGAIN)
+
+#endif /* ! WIN32 */
+
+			{
+				/* The connection is alive - there is just no data waiting! */
+				retVal = KErrNone;
+			}
+			else
+			{
+				/* An actual network fault occurred */
+				close();
+				retVal = openRemote();
+			}
 		}
 	}
 	else
