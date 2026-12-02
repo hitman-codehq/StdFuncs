@@ -48,7 +48,7 @@ private:
 	static int	m_useCount;		/**< Number of times the socket has been opened */
 
 #endif /* WIN32 */
-		
+
 	SOCKET	m_serverSocket;		/**< The socket on which to listen for connections */
 
 public:
@@ -57,7 +57,7 @@ public:
 
 private:
 
-	int connect(const struct sockaddr *a_address, socklen_t a_addressLength, int timeout);
+	int _connect(const struct sockaddr *a_address, socklen_t a_addressLength, int timeout);
 
 	int setBlocking(bool a_blocking);
 
@@ -65,26 +65,39 @@ public:
 
 	RSocket();
 
-	~RSocket()
+	// TODO: CAW - This is required only for testing, so try using something like STD_TEST_VIRTUAL, here and below
+	virtual ~RSocket()
 	{
 		close();
 	}
 
-	int open(const char* a_host, unsigned short a_port);
+	int open(const char *a_host, unsigned short a_port);
 
 	void close();
 
-	int accept();
+#ifdef __amigaos__
+
+	static void _shutdown() __attribute__((destructor));
+
+#else /* ! __amigaos__ */
+
+	static void _shutdown();
+
+#endif /* ! __amigaos__ */
+
+	int _accept();
+
+	static int getError();
 
 	bool isOpen();
 
-	int listen(unsigned short a_port);
+	int _listen(unsigned short a_port);
 
-	int read(void* a_buffer, int a_size, bool a_readAll = true);
+	virtual int read(void *a_buffer, int a_size, bool a_readAll = true);
 
-	int write(const void* a_buffer, int a_size);
+	virtual int write(const void *a_buffer, int a_size);
 
-	int write(const char* a_buffer);
+	int write(const char *a_buffer);
 };
 
 #endif /* ! STDSOCKET_H */
