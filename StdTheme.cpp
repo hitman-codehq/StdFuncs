@@ -82,29 +82,38 @@ bool RStdTheme::lightTheme()
 
 #ifdef __amigaos__
 
+	/* Default to light theme if an error occurs */
+	bool retVal = true;
+
 	/* Lock the current screen in order to query its palette values */
 	struct Screen *screen = LockPubScreen(NULL);
 
-	/* Default to light theme if we can't obtain a screen lock */
-	if (!screen)
+	if (screen)
 	{
-		return true;
+		/* Get the screen's drawing information, so we can query its background pen */
+		struct DrawInfo *drawInfo = GetScreenDrawInfo(screen);
+
+		if (drawInfo)
+		{
+			/* Get background pen and convert it to an RGB value */
+			ULONG rgb = GetRGB4(screen->ViewPort.ColorMap, drawInfo->dri_Pens[BACKGROUNDPEN]);
+
+			/* Extract the RGB components from the packed value returned by GetRGB4() */
+			int red = ((rgb >> 8) & 0xf) * 17;
+			int green = ((rgb >> 4) & 0xf) * 17;
+			int blue = (rgb & 0xf) * 17;
+
+			/* Calculate the luminance of the RGB values */
+			int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
+			retVal = (luminance >= 128);
+
+			FreeScreenDrawInfo(screen, drawInfo);
+		}
+
+		UnlockPubScreen(NULL, screen);
 	}
 
-	/* Get background pen and convert it to an RGB value */
-	ULONG rgb = GetRGB4(screen->ViewPort.ColorMap, screen->BlockPen);
-
-	UnlockPubScreen(NULL, screen);
-
-	/* Extract the RGB components from the packed value returned by GetRGB4() */
-	int red = (rgb >> 16) & 0xff;
-	int green = (rgb >> 8) & 0xff;
-	int blue = rgb & 0xff;
-
-	/* Calculate the luminance of the RGB values */
-	int luminance = (red * 299 + green * 587 + blue * 114) / 1000;
-
-	return (luminance >= 128);
+	return retVal;
 
 #elif defined(QT_GUI_LIB)
 
