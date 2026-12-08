@@ -60,12 +60,18 @@ class MungWall
 
 	BOOL bEnableOutput;
 	BOOL bEnableProfiling;
-	int iLowestStack;
 	ULONG ulNumProfiledNews;
 	ULONG ulNumNews;
 	struct Arena *paFirstArena;
 	BOOL CheckBlockValidity(void *);
 	ULONG CheckOverWrite(UBYTE *);
+
+#if defined(__amigaos__) && !defined(__amigaos4__)
+
+	int iLowestStack;
+
+#endif /* defined(__amigaos__) && !defined(__amigaos4__) */
+
 	void CheckOverWrites(struct Arena *);
 	void CheckStack();
 	void MungeMem(uint32_t *, size_t);
