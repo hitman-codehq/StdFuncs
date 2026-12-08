@@ -106,9 +106,15 @@ CStdGadgetTree::~CStdGadgetTree()
  * @param	a_contentID		A content ID identifier, returned from newContentID()
  */
 
-void CStdGadgetTree::activateContent(int a_contentID)
+bool CStdGadgetTree::activateContent(int a_contentID)
 {
 	ASSERTM((a_contentID >= 0), "CStdGadgetTree::activateContent() => Invalid content ID passed in");
+
+	/* If the content ID passed in is already the active one, return without doing anything and indicate this */
+	if (m_contentID == a_contentID)
+	{
+		return false;
+	}
 
 	m_contentID = a_contentID;
 
@@ -129,15 +135,12 @@ void CStdGadgetTree::activateContent(int a_contentID)
 
 	if (a_contentID != 0)
 	{
-		m_tree.addTopLevelItems( m_itemsMap[a_contentID]);
+		m_tree.addTopLevelItems(m_itemsMap[a_contentID]);
 	}
 
-#else /* ! QT_GUI_LIB */
+#endif /* QT_GUI_LIB */
 
-	(void) a_contentID;
-
-#endif /* ! QT_GUI_LIB */
-
+	return true;
 }
 
 /**
@@ -160,7 +163,7 @@ void CStdGadgetTree::activateContent(int a_contentID)
  * @return	An identifier that represents the content that was just added or updated
  */
 
-int CStdGadgetTree::addItem(CTreeNode &a_item, int a_contentID)
+int CStdGadgetTree::addItem(CTreeNode &a_item, int a_contentID, const std::string *a_text)
 {
 	ASSERTM((a_contentID >= 0), "CStdGadgetTree::addItem() => Content index must not be negative");
 	ASSERTM((a_contentID < m_nextContentID), "CStdGadgetTree::addItem() => Content index is out of range");
@@ -242,7 +245,29 @@ int CStdGadgetTree::addItem(CTreeNode &a_item, int a_contentID)
 	/* Store the user data passed in and add the item to the tree */
 	item->setData(0, Qt::UserRole, a_item.m_userData);
 	items.append(item);
-	m_tree.addTopLevelItems(items);
+
+	/* If the new item has children, enable the expand arrow on the tree widget item */
+	if (a_item.m_hasChildren)
+	{
+		item->setChildIndicatorPolicy(QTreeWidgetItem::ShowIndicator);
+	}
+
+	if (a_text != nullptr)
+	{
+		QString text = QString::fromStdString(*a_text);
+
+		QList<QTreeWidgetItem *> found =
+			m_tree.findItems(text, Qt::MatchExactly | Qt::MatchRecursive, 0);
+
+		if (!found.isEmpty()) {
+			QTreeWidgetItem *item = found.first();
+			item->addChildren(items);
+		}
+	}
+	else
+	{
+		m_tree.addTopLevelItems(items);
+	}
 
 #else /* ! QT_GUI_LIB */
 
@@ -358,7 +383,7 @@ void CStdGadgetTree::getSelectedItem(int a_column, std::string *a_text, uint32_t
 
 	if (a_text != nullptr)
 	{
-		*a_text = std::string(currentItem->text(a_column).toStdString());
+		*a_text = currentItem->text(a_column).toStdString();
 	}
 
 	if (a_userData != nullptr)
