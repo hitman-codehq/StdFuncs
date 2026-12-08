@@ -454,13 +454,19 @@ public:
 
 	StdListNode<CTreeNode>		m_oStdListNode;		/**< Standard list node */
 	std::vector<std::string>	m_columnText;		/**< Text to display in the tree gadget */
+	bool						m_hasChildren;		/**< True if the node contains children */
 	uint32_t					m_userData;			/**< Optional user data */
+
+public:
+
+	CTreeNode(bool a_hasChildren) : m_hasChildren(a_hasChildren) { }
 };
 
 /* A class representing an expandable and collapsible tree gadget */
 
 class CStdGadgetTree : public CStdGadget
 {
+protected:
 	int		m_contentID;					/**< The content ID of the item list currently in use */
 	int		m_nextContentID;				/**< The next content ID that will be assigned to a new list */
 	int		m_numColumns;					/**< The number of columns in the tree */
@@ -514,9 +520,9 @@ protected:
 
 public:
 
-	void activateContent(int a_contentID);
+	bool activateContent(int a_contentID);
 
-	int addItem(CTreeNode &a_item, int a_contentID);
+	int addItem(CTreeNode &a_item, int a_contentID, const std::string *a_text = nullptr);
 
 	int getContentID()
 	{
@@ -543,6 +549,12 @@ public:
 
 #endif /* __amigaos__ */
 
+	/* Method that can be overloaded for handling by subclassed implementations of this class */
+
+	virtual void itemExpanded(const void * /*a_node*/) { }
+
+	// TODO: CAW - Implement this and get rid of callling HandleCommand()
+	//virtual void itemClicked(const std::string &a_text) { };
 };
 
 /* Mixin class for the slider or proportional gadget to be able to notify its client */

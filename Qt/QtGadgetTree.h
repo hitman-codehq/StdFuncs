@@ -33,7 +33,9 @@ public:
 
 public slots:
 
-	void itemClicked();
+	void itemClicked(QTreeWidgetItem *a_item, int a_column);
+
+	void itemExpanded(QTreeWidgetItem *a_item);
 };
 
 #endif /* ! QTGADGETTREE_H */

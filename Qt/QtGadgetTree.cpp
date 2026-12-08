@@ -22,8 +22,10 @@ void CQtGadgetTree::construct(int a_numColumns)
 	/* Hide the header by default, or Qt will add numbers to each column if no titles are set */
 	header()->hide();
 
-	/* And connect the itemClicked() slot so that we are notified when an item is clicked */
-	connect(this, SIGNAL(itemClicked(QTreeWidgetItem*, int)), SLOT(itemClicked()));
+	/* And connect the itemClicked() and itemExpanded() slots so that we are notified when an item is */
+	/* clicked or expanded */
+	connect(this, &QTreeWidget::itemClicked, this, &CQtGadgetTree::itemClicked);
+	connect(this, &QTreeWidget::itemExpanded, this, &CQtGadgetTree::itemExpanded);
 }
 
 /**
@@ -34,9 +36,28 @@ void CQtGadgetTree::construct(int a_numColumns)
  * @date	Friday 13-Aug-2021 5:33 pm, Code HQ @ Thomas's House
  */
 
-void CQtGadgetTree::itemClicked()
+void CQtGadgetTree::itemClicked(QTreeWidgetItem *a_item, int a_column)
 {
+	(void) a_item;
+	(void) a_column;
+
 	m_parentTree->GetParentWindow()->HandleCommand(m_parentTree->GetGadgetID());
+}
+
+/**
+ * Short description.
+ * Long multi line description.
+ *
+ * @pre		Some precondition here
+ *
+ * @date	Sunday 06-Dec-2026 11:27 am, TODO Bangkok
+ * @param	Parameter		Description
+ * @return	Return value
+ */
+
+void CQtGadgetTree::itemExpanded(QTreeWidgetItem *a_item)
+{
+	m_parentTree->itemExpanded(a_item);
 }
 
 /**
