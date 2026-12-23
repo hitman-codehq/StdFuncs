@@ -17,7 +17,8 @@
 
 #undef WIN32_LEAN_AND_MEAN
 #include <commdlg.h>
-#include <string>
+#include <shlobj.h>
+//#include <string>
 
 #endif /* QT_GUI_LIB */
 
@@ -37,6 +38,109 @@ void RFileRequester::close()
 
 	m_acFileName[0] = '\0';
 }
+
+#if defined(WIN32) && !defined(QT_GUI_LIB)
+
+/* Optional: sets the initial folder when the dialog opens */
+static int CALLBACK BrowseCallback(HWND a_hwnd, UINT a_msg, LPARAM a_lParam, LPARAM a_data)
+{
+	if (a_msg == BFFM_INITIALIZED && a_data != 0)
+	{
+		/* TRUE means lParam is a path string, not a PIDL */
+		SendMessage(a_hwnd, BFFM_SETSELECTION, TRUE, a_data);
+	}
+	return 0;
+}
+
+/**
+* Short description.
+* Long multi line description.
+*
+* @pre		Some precondition here
+*
+* @date	Wednesday 23-Dec-2026 6:10 pm, Code HQ Tokyo Tsukuda
+* @param	Parameter		Description
+* @return	Return value
+*/
+
+static std::wstring Utf8ToWide(const char *a_utf8)
+{
+	if (a_utf8 == nullptr || *a_utf8 == '\0')
+	{
+		return std::wstring();
+	}
+
+	int size = MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, a_utf8, -1, nullptr, 0);
+	if (size <= 0)
+	{
+		return std::wstring();
+	}
+
+	std::wstring result(size - 1, L'\0');
+	MultiByteToWideChar(CP_UTF8, MB_ERR_INVALID_CHARS, a_utf8, -1, &result[0], size);
+	return result;
+}
+
+/**
+* Short description.
+* Long multi line description.
+*
+* @pre		Some precondition here
+*
+* @date	Wednesday 23-Dec-2026 5:15 pm, Code HQ Tokyo Tsukuda
+* @param	Parameter		Description
+* @return	Return value
+*/
+
+static std::string WideToUtf8(PCWSTR a_wide)
+{
+	if (a_wide == nullptr || *a_wide == L'\0')
+	{
+		return std::string();
+	}
+
+	/* -1 means the input is NUL terminated; the returned size includes the terminator */
+	int size = WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, a_wide, -1, nullptr, 0, nullptr, nullptr);
+	if (size <= 0)
+	{
+		return std::string();
+	}
+
+	std::string result(size - 1, '\0');   /* exclude the terminator, std::string adds its own */
+	WideCharToMultiByte(CP_UTF8, WC_ERR_INVALID_CHARS, a_wide, -1, &result[0], size, nullptr, nullptr);
+	return result;
+}
+
+#include <shobjidl.h>
+
+/**
+ * Short description.
+ * Long multi line description.
+ *
+ * @pre		Some precondition here
+ *
+ * @date	Wednesday 23-Dec-2026 6:16 pm, Code HQ Tokyo Tsukuda
+ * @param	Parameter		Description
+ * @return	Return value
+ */
+
+static void SetInitialFolder(IFileDialog *a_dialog, const char *a_path)
+{
+	if (a_path == nullptr || *a_path == '\0')
+	{
+		return;
+	}
+
+	IShellItem *folder = nullptr;
+	HRESULT hr = SHCreateItemFromParsingName(Utf8ToWide(a_path).c_str(), nullptr, IID_PPV_ARGS(&folder));
+	if (SUCCEEDED(hr))
+	{
+		a_dialog->SetFolder(folder);
+		folder->Release();   /* the dialog holds its own reference */
+	}
+}
+
+#endif /* defined(WIN32) && !defined(QT_GUI_LIB) */
 
 /**
  * Displays a native file requester prompting the user for the name of a file to open or save.
@@ -61,7 +165,7 @@ void RFileRequester::close()
  * @return	KErrGeneral if another error occurred obtaining the file
  */
 
-TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
+TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs, TBool a_bFoldersOnly)
 {
 	const char *DirectoryName, *FileName;
 	size_t Length;
@@ -124,7 +228,7 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 					/* Display the filename part in the requester */
 
 					ASSERTM((strlen(FileName) < MAX_FILEREQUESTER_PATH), "RFileRequester::GetFileName() => Filename passed in is too long");
-					strcpy(m_acFileName, FileName);
+					strncpy(m_acFileName, FileName, MAX_FILEREQUESTER_PATH);
 				}
 
 				/* No path so just open in the current directory, displaying the filename in the requester */
@@ -132,7 +236,7 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 				else
 				{
 					ASSERTM((strlen(a_pccFileName) < MAX_FILEREQUESTER_PATH), "RFileRequester::GetFileName() => Filename passed in is too long");
-					strcpy(m_acFileName, a_pccFileName);
+					strncpy(m_acFileName, a_pccFileName, MAX_FILEREQUESTER_PATH);
 				}
 			}
 		}
@@ -159,7 +263,7 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 
 	struct TagItem Tags[] = { { ASLFR_Screen, (ULONG) Screen }, { ASLFR_TitleText, (ULONG) g_accOpenText },
 		{ ASLFR_InitialDrawer, (ULONG) "" }, { ASLFR_InitialFile, (ULONG) m_acFileName },
-		{ ASLFR_DoSaveMode, (ULONG) a_bSaveAs }, { TAG_DONE, 0 } };
+		{ ASLFR_DoSaveMode, (ULONG) a_bSaveAs }, { ASLFR_DrawersOnly, (ULONG) a_bFoldersOnly }, { TAG_DONE, 0 } };
 
 	/* Dynamically determine the requester title to use */
 
@@ -207,9 +311,13 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 				if (QualifiedFileName)
 				{
 					strcpy(QualifiedFileName, Drawer);
-					Utils::addPart(QualifiedFileName, FileName, QualifiedFileNameLength);
 
-					/* Filenames of length 0 are now allowed */
+					if (!a_bFoldersOnly)
+					{
+						Utils::addPart(QualifiedFileName, FileName, QualifiedFileNameLength);
+					}
+
+					/* Filenames of length 0 are not allowed */
 
 					if (strlen(FileName) == 0)
 					{
@@ -298,6 +406,10 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 	{
 		File = QFileDialog::getSaveFileName(Parent, g_accSaveText, Directory, "*");
 	}
+	else if (a_bFoldersOnly)
+	{
+		File = QFileDialog::getExistingDirectory(Parent, g_accOpenText, Directory);
+	}
 	else
 	{
 		File = QFileDialog::getOpenFileName(Parent, g_accOpenText, Directory, "*");
@@ -310,7 +422,7 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 		/* Save the filename (which is fully qualified) for l8r use */
 
 		ASSERTM((strlen(File.toLocal8Bit()) < MAX_FILEREQUESTER_PATH), "RFileRequester::GetFileName() => Filename obtained is too long");
-		strcpy(m_acFileName, File.toLocal8Bit());
+		strncpy(m_acFileName, File.toLocal8Bit(), MAX_FILEREQUESTER_PATH);
 	}
  	else
 	{
@@ -330,7 +442,7 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 	OpenFileName.lStructSize = sizeof(OpenFileName);
 	OpenFileName.lpstrFile = m_acFileName;
 	OpenFileName.nMaxFile = MAX_FILEREQUESTER_PATH;
-	OpenFileName.Flags = OFN_OVERWRITEPROMPT;
+	OpenFileName.Flags = OFN_OVERWRITEPROMPT; // TODO: CAW - Use this and test on Qt
 
 	/* See if a root window has been set by the application and if so, open the dialog on that */
 	/* window.  Otherwise just open it on the desktop */
@@ -365,6 +477,84 @@ TInt RFileRequester::GetFileName(const char *a_pccFileName, TBool a_bSaveAs)
 	{
 		OpenFileName.lpstrTitle = g_accSaveText;
 		GotFileName = GetSaveFileName(&OpenFileName);
+	}
+	else if (a_bFoldersOnly)
+	{
+#if 1
+		GotFileName = false; // TODO: CAW
+
+		IFileOpenDialog *pfd = nullptr;
+		CoCreateInstance(CLSID_FileOpenDialog, nullptr, CLSCTX_INPROC_SERVER,
+			IID_PPV_ARGS(&pfd));
+
+		DWORD options = 0;
+		pfd->GetOptions(&options);
+		pfd->SetOptions(options | FOS_PICKFOLDERS | FOS_FORCEFILESYSTEM);
+		pfd->SetTitle(Utf8ToWide(g_accOpenText).c_str()); // TODO: CAW
+		SetInitialFolder(pfd, OpenFileName.lpstrInitialDir);
+
+		if (SUCCEEDED(pfd->Show(OpenFileName.hwndOwner)))
+		{
+			IShellItem *psi = nullptr;
+			if (SUCCEEDED(pfd->GetResult(&psi)))
+			{
+				PWSTR path = nullptr;
+				if (SUCCEEDED(psi->GetDisplayName(SIGDN_FILESYSPATH, &path)))
+				{
+					// use path
+
+					std::string utf8Path = WideToUtf8(path);
+					strcpy(m_acFileName, utf8Path.c_str());
+					GotFileName = true;
+					CoTaskMemFree(path);
+				}
+				psi->Release();
+			}
+		}
+		pfd->Release();
+#else
+		/*OpenFileName.lpstrTitle = g_accOpenText;
+		OpenFileName.Flags |= OFN_ENABLEHOOK | OFN_NOVALIDATE | OFN_NOCHANGEDIR | OFN_EXPLORER;
+		GotFileName = GetOpenFileName(&OpenFileName);*/
+		//bool ChooseDirectory(HWND a_owner, const char *a_title, const char *a_initialDir, std::string &a_result)
+		//{
+			/* Needed for BIF_NEWDIALOGSTYLE. Safe to call if already initialised. */
+			HRESULT hr = CoInitializeEx(nullptr, COINIT_APARTMENTTHREADED);
+			bool uninitialise = SUCCEEDED(hr);   /* S_FALSE also needs a matching CoUninitialize */
+
+			char displayName[MAX_PATH];
+			BROWSEINFO bi = {};
+			bi.hwndOwner = OpenFileName.hwndOwner;
+			bi.pszDisplayName = displayName;     /* receives the folder's display name only, not the path */
+			//bi.lpszTitle = g_accOpenText; // TODO: CAW
+			bi.ulFlags = BIF_RETURNONLYFSDIRS | BIF_NEWDIALOGSTYLE;// | BIF_EDITBOX;
+			bi.lpfn = BrowseCallback;
+			bi.lParam = (LPARAM) OpenFileName.lpstrInitialDir;  /* passed to BrowseCallback as lParam */
+
+			bool chosen = false;
+			PIDLIST_ABSOLUTE pidl = SHBrowseForFolder(&bi);
+			if (pidl != nullptr)
+			{
+				char path[MAX_PATH];
+				if (SHGetPathFromIDList(pidl, path))
+				{
+					strcpy(m_acFileName, path);
+					GotFileName = true;
+				}
+				CoTaskMemFree(pidl);             /* the PIDL is allocated by the shell, you must free it */
+			}
+			else
+			{
+				GotFileName = false;
+			}
+
+			if (uninitialise)
+			{
+				CoUninitialize();
+			}
+			//return chosen;
+		//}
+#endif
 	}
 	else
 	{

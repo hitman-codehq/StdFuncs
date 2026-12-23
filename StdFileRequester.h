@@ -27,7 +27,7 @@ public:
 
 	void close();
 
-	TInt GetFileName(const char *a_pccFileName, TBool a_bSaveAs);
+	TInt GetFileName(const char *a_pccFileName, TBool a_bSaveAs, TBool a_bFoldersOnly);
 
 	const char *FileName()
 	{

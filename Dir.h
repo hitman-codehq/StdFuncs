@@ -135,6 +135,11 @@ protected:
 
 public:
 
+	virtual ~RDirObject()
+	{
+		close();
+	}
+
 	virtual TInt open(const char *a_pattern) = 0;
 
 	virtual void close()
@@ -206,6 +211,11 @@ private:
 public:
 
 	RDir();
+
+	~RDir()
+	{
+		close();
+	}
 
 	TInt open(const char *a_pccPattern);
 
