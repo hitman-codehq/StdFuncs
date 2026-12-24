@@ -104,6 +104,13 @@ typedef signed long long TInt64;
 #define KErrAlreadyExists	-11
 #define KErrPathNotFound	-12
 #define KErrInUse			-14
+
+/* Lock type used to check whether a file is in use, as ACCESS_READ is deprecated on OS4 */
+#ifdef __amigaos4__
+#define RAD_READ_LOCK SHARED_LOCK
+#else
+#define RAD_READ_LOCK ACCESS_READ
+#endif
 #define KErrCompletion		-17
 #define KErrCorrupt			-20
 #define KErrWrite			-23

@@ -1225,7 +1225,7 @@ TInt Utils::GetFileInfo(const char *a_pccFileName, TEntry *a_poEntry, TBool a_bR
 
 				if ((FileInfoBlock = (struct FileInfoBlock *) AllocDosObject(DOS_FIB, TAG_DONE)) != NULL)
 				{
-					if ((_Lock = Lock(ProgDirName, ACCESS_READ)) != 0)
+					if ((_Lock = Lock(ProgDirName, RAD_READ_LOCK)) != 0)
 					{
 						if (Examine(_Lock, FileInfoBlock))
 						{
@@ -2918,7 +2918,7 @@ int Utils::setCurrentDirectory(const std::string &a_directory)
 
 #ifdef __amigaos__
 
-	BPTR lock = Lock(a_directory.c_str(), ACCESS_READ);
+	BPTR lock = Lock(a_directory.c_str(), RAD_READ_LOCK);
 
 	if (lock != 0)
 	{

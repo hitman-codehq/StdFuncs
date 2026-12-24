@@ -20,7 +20,7 @@
 
 /* The protocol version supported by the current build */
 #define PROTOCOL_MAJOR 0
-#define PROTOCOL_MINOR 2
+#define PROTOCOL_MINOR 3
 
 /* The size of the buffer used for capturing stdout */
 #define STDOUT_BUFFER_SIZE 1024
