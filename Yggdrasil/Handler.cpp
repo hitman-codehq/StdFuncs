@@ -94,21 +94,46 @@ int CHandler::readFile(const char *a_fileName)
 {
 	TInt64 fileSize;
 	RFile file;
+	int retVal = KErrNone;
+	bool refused = false;
 
 	m_socket->read(&fileSize, sizeof(fileSize));
 	SWAP64(&fileSize);
 
 	printf("%s: Transferring file \"%s\"\n", g_commandNames[m_command.m_command], a_fileName);
 
-	/* The Framework doesn't truncate a file if it already exists, so delete any existing file before continuing */
-	/* to avoid creating non working executables */
-	RFileUtils FileUtils;
-	FileUtils.deleteFile(a_fileName);
+#ifdef __amigaos4__
 
-	/* Now create a new empty file into which to write */
-	int retVal = file.create(a_fileName, EFileWrite);
+	/* Refuse to overwrite a file that another process has open or locked, as deleting it under a running program */
+	/* crashes the Amiga.  The data is still read below and discarded, so the connection stays in sync */
+	BPTR lock = Lock(a_fileName, EXCLUSIVE_LOCK);
 
-	if (retVal == KErrNone)
+	if (lock != 0)
+	{
+		UnLock(lock);
+	}
+	else if ((lock = Lock(a_fileName, SHARED_LOCK)) != 0)
+	{
+		UnLock(lock);
+		printf("%s: File \"%s\" is in use, refusing to overwrite it\n", g_commandNames[m_command.m_command], a_fileName);
+		refused = true;
+		retVal = KErrInUse;
+	}
+
+#endif /* __amigaos4__ */
+
+	if (!refused)
+	{
+		/* The Framework doesn't truncate a file if it already exists, so delete any existing file before continuing */
+		/* to avoid creating non working executables */
+		RFileUtils FileUtils;
+		FileUtils.deleteFile(a_fileName);
+
+		/* Now create a new empty file into which to write */
+		retVal = file.create(a_fileName, EFileWrite);
+	}
+
+	if (retVal == KErrNone || refused)
 	{
 		int result;
 		uint32_t bytesToRead, size;
@@ -125,9 +150,17 @@ int CHandler::readFile(const char *a_fileName)
 			bytesToRead = ((fileSize - bytesRead) >= TRANSFER_SIZE) ? TRANSFER_SIZE : static_cast<uint32_t>(fileSize - bytesRead);
 			size = m_socket->read(buffer, bytesToRead);
 
+			/* Stop if the remote host has gone, rather than waiting forever for data that will never arrive */
+			if (size == 0 && bytesToRead > 0)
+			{
+				retVal = KErrGeneral;
+				break;
+			}
+
 			/* Write to write the received information to the target file.  If this fails, we have to continue with */
-			/* the transfer to prevent getting out of sync with the remote host.  Save the error for later reporting */
-			if ((result = file.write(reinterpret_cast<unsigned char *>(buffer), size)) < KErrNone)
+			/* the transfer to prevent getting out of sync with the remote host.  Save the error for later reporting.  A */
+			/* refused file is read and discarded */
+			if (!refused && (result = file.write(reinterpret_cast<unsigned char *>(buffer), size)) < KErrNone)
 			{
 				retVal = result;
 			}
@@ -135,6 +168,13 @@ int CHandler::readFile(const char *a_fileName)
 			bytesRead += size;
 		}
 		while (bytesRead < fileSize);
+
+		if (refused)
+		{
+			delete [] buffer;
+
+			return KErrInUse;
+		}
 
 		/* Determine the end time and the number of milliseconds taken to perform the transfer */
 		now.HomeTime();
